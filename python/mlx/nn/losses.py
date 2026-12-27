@@ -210,8 +210,12 @@ def binary_cross_entropy(
     if with_logits:
         loss = mx.logaddexp(0.0, inputs) - inputs * targets
     else:
-        log_inputs_clip = mx.clip(mx.log(inputs), a_min=-100, a_max=None)
-        log_inputs_inv_clip = mx.clip(mx.log(1 - inputs), a_min=-100, a_max=None)
+        # The gradient of log(0) is NaN. Use where() to drop it.
+        def _log_clip(x: mx.array) -> mx.array:
+            return mx.clip(mx.log(mx.where(x == 0, 0, x)), a_min=-100, a_max=None)
+
+        log_inputs_clip = _log_clip(inputs)
+        log_inputs_inv_clip = _log_clip(1 - inputs)
         loss = -(targets * log_inputs_clip + (1 - targets) * log_inputs_inv_clip)
 
     # Apply weights if provided

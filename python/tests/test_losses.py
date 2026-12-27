@@ -194,6 +194,29 @@ class TestLosses(mlx_tests.MLXTestCase):
         _test_probs_as_inputs()
         _test_tiny_probs_as_inputs()
 
+    def test_binary_cross_entropy_saturated_probs_grad(self):
+        def loss_fn(probs, targets):
+            return nn.losses.binary_cross_entropy(
+                probs, targets, with_logits=False, reduction="sum"
+            )
+
+        # No NaN gradient when p is 0 or 1
+        probs = mx.array([0.0, 1.0, 0.0, 1.0])
+        targets = mx.array([0.0, 1.0, 1.0, 0.0])
+        loss, grad = mx.value_and_grad(loss_fn)(probs, targets)
+        self.assertEqual(loss.item(), 200.0)
+        self.assertTrue(mx.isfinite(grad).all())
+
+        # The gradient is correct for other values of p
+        probs = mx.array([0.5, 0.25])
+        targets = mx.array([1.0, 0.0])
+        grad = mx.grad(loss_fn)(probs, targets)
+        self.assertTrue(mx.allclose(grad, mx.array([-2.0, 4.0 / 3.0])))
+
+        # NaN input gives NaN loss
+        loss = loss_fn(mx.array([float("nan")]), mx.array([1.0]))
+        self.assertTrue(mx.isnan(loss))
+
     def test_l1_loss(self):
         predictions = mx.array([0.5, 0.2, 0.9, 0.0])
         targets = mx.array([0.5, 0.2, 0.9, 0.0])
